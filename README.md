@@ -2,6 +2,9 @@
 
 A small, original, browser-playable voxel sandbox. It runs as a static site: no server, account, or build step is required.
 
+## Play on browser
+click http://nitrox-creator.github.io/CaveGameOnline/
+
 ## Play locally
 
 Open `index.html` in a recent browser, or serve this directory with any static file server.
@@ -22,10 +25,6 @@ The world is 96 × 96 tiles and is generated from a displayed seed. Progress is 
 ## Java mods
 
 The **Java mods** panel contains an editable Fabric mod starter and downloads its Java source and `fabric.mod.json`. GitHub Pages serves static browser files; it cannot run Java mods in the game. The exported starter is for a separate Fabric 1.21.1 development project and must be compiled with the Fabric toolchain before it can be used in a Java game.
-
-## Publish on GitHub Pages
-
-The included `.github/workflows/pages.yml` workflow deploys the repository root to GitHub Pages on pushes to `main`. In the repository settings, set **Pages → Build and deployment → Source** to **GitHub Actions**.
 
 ## License
 
