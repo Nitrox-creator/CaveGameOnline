@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#17251e">
+    <meta name="description" content="Explore une grande vallée en voxels, construis ton refuge et pars à la rencontre de ses habitants.">
+    <title>Vallée sauvage — un monde à bâtir</title>
+    <link rel="stylesheet" href="style.css">
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="Vallée sauvage, accueil">
+          <span class="brand-mark" aria-hidden="true">◆</span>
+          <span><strong>VALLÉE</strong><small>MONDE SAUVAGE</small></span>
+        </a>
+        <div class="top-actions">
+          <span class="world-label"><span class="live-dot"></span> <span id="seed-label">Génération du monde…</span></span>
+          <button class="icon-button" id="sound-button" title="Activer ou couper les sons" aria-label="Activer ou couper les sons">♫</button>
+          <button class="icon-button" id="pause-button" title="Pause (Échap)" aria-label="Pause">Ⅱ</button>
+          <button class="save-button" id="save-open">↧ <span>Sauvegarde</span></button>
+        </div>
+      </header>
+
+      <section class="game-layout" aria-label="Jeu">
+        <aside class="left-panel panel">
+          <div class="panel-heading"><span class="heading-icon">◈</span><div><h2>EXPLORATEUR</h2><p>Ton aventure commence ici</p></div></div>
+          <div class="player-card">
+            <div class="avatar" aria-hidden="true"><span>☺</span></div>
+            <div><strong>Voyageur·euse</strong><small id="position-label">Coordonnées : 48, 48</small></div>
+          </div>
+          <div class="stat-block"><div class="stat-title"><span>♥</span> VITALITÉ <b id="health-value">100%</b></div><div class="meter"><i id="health-meter" class="health-meter"></i></div></div>
+          <div class="stat-block"><div class="stat-title"><span>✦</span> ÉNERGIE <b id="energy-value">100%</b></div><div class="meter"><i id="energy-meter" class="energy-meter"></i></div></div>
+          <div class="divider"></div>
+          <div class="section-title">SAC À DOS <span id="inventory-count">0 objets</span></div>
+          <div class="inventory-list" id="inventory-list"></div>
+          <div class="left-spacer"></div>
+          <div class="tips-card"><span class="tips-spark">✦</span><div><strong>Petit conseil</strong><p>Les animaux paisibles peuvent t'aider. Approche-toi doucement et appuie sur <kbd>F</kbd>.</p></div></div>
+          <div class="panel-footer">UNE PETITE VALLÉE, UN GRAND MONDE <span>✳</span></div>
+        </aside>
+
+        <section class="world-panel">
+          <div class="canvas-wrap" id="canvas-wrap">
+            <canvas id="world" aria-label="Monde de jeu en vue isométrique" tabindex="0"></canvas>
+            <div class="world-vignette" aria-hidden="true"></div>
+            <div class="game-hud">
+              <div class="biome-card"><span class="biome-icon" id="biome-icon">🌿</span><div><strong id="biome-label">Prairie lumineuse</strong><small id="time-label">Jour 1 · 08:00</small></div></div>
+              <div class="map-card" title="Carte de la vallée"><canvas id="minimap" width="116" height="116"></canvas><span>N</span><b>VALLÉE — 96 × 96</b></div>
+            </div>
+            <div class="center-message" id="center-message">
+              <div class="message-logo">✦</div>
+              <p>BIENVENUE DANS</p><h1>LA VALLÉE<br>SAUVAGE</h1>
+              <span>Un monde à explorer, un foyer à construire.</span>
+              <button id="start-button" class="primary-button">ENTRER DANS LE MONDE <span>→</span></button>
+              <small>WASD pour bouger&nbsp; · &nbsp;clic pour miner</small>
+            </div>
+            <div class="paused-overlay hidden" id="paused-overlay"><div><span>Ⅱ</span><h2>En pause</h2><p>La vallée t'attend.</p><button id="resume-button" class="primary-button">REPRENDRE L'AVENTURE</button></div></div>
+            <div class="toast" id="toast" role="status" aria-live="polite"></div>
+            <div class="interaction-prompt hidden" id="interaction-prompt">F &nbsp; INTERAGIR</div>
+            <div class="hotbar" id="hotbar" aria-label="Barre d'objets"></div>
+            <div class="world-hint"><span class="key-hint">W A S D</span> se déplacer <i></i><span class="key-hint">CLIC</span> miner / <span class="key-hint">Q</span> poser <i></i><span class="key-hint">1—6</span> choisir</div>
+          </div>
+          <div class="world-bottom">
+            <div class="quest"><span class="quest-star">✧</span><div><strong>À TOI DE JOUER</strong><small id="quest-label">Explore, récolte et donne vie à ton refuge.</small></div></div>
+            <div class="bottom-actions">
+              <button class="subtle-button" id="craft-open"><span>⌘</span> Fabriquer</button>
+              <button class="subtle-button" id="mods-open"><span>⚒</span> Mods Java</button>
+              <button class="subtle-button" id="help-open"><span>?</span> Aide</button>
+            </div>
+          </div>
+        </section>
+
+        <aside class="right-panel panel">
+          <div class="panel-heading"><span class="heading-icon heading-warm">✧</span><div><h2>LE JOURNAL</h2><p>Les nouvelles de la vallée</p></div></div>
+          <div class="weather-card"><div class="weather-icon">☀</div><div><small>LE TEMPS</small><strong id="weather-label">Doux et ensoleillé</strong></div><span class="weather-degree">22°</span></div>
+          <div class="section-title journal-title">RENCONTRES <span id="mob-count">0</span></div>
+          <div class="mob-list" id="mob-list"></div>
+          <div class="divider"></div>
+          <div class="section-title">TON AVENTURE</div>
+          <div class="achievement"><span class="achievement-icon">⌖</span><div><strong>Premiers pas</strong><small id="explore-progress">La carte s'étend sur 96 × 96 tuiles.</small><div class="mini-meter"><i id="explore-meter"></i></div></div></div>
+          <div class="achievement"><span class="achievement-icon amber">▦</span><div><strong>Petit constructeur</strong><small id="placed-progress">0 blocs posés</small><div class="mini-meter amber-meter"><i id="placed-meter"></i></div></div></div>
+          <div class="right-spacer"></div>
+          <div class="world-tip"><span>☾</span><div><strong>La nuit tombe…</strong><p>Reste près d'une lumière et fais attention aux ombres.</p></div></div>
+          <div class="panel-footer">FAIT AVEC CURIOSITÉ <span>♡</span></div>
+        </aside>
+      </section>
+    </main>
+
+    <div class="modal-backdrop hidden" id="modal-backdrop">
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <header class="modal-header"><div><p class="eyebrow" id="modal-eyebrow">LA VALLÉE SAUVAGE</p><h2 id="modal-title">Sauvegarder ton monde</h2></div><button class="close-button" id="modal-close" aria-label="Fermer">×</button></header>
+        <div class="modal-content" id="modal-content"></div>
+      </section>
+    </div>
+    <input id="import-file" type="file" accept=".json,application/json" hidden>
+    <script src="game.js" defer></script>
+  </body>
+</html>
