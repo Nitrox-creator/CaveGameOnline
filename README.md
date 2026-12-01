@@ -6,6 +6,9 @@ An original, browser-playable voxel sandbox with a first-person view. It runs as
 
 Visit [nitrox-creator.github.io/CaveGameOnline](http://nitrox-creator.github.io/CaveGameOnline/) to play the game.
 
+## Play on browser
+click http://nitrox-creator.github.io/CaveGameOnline/
+
 ## Play locally
 
 Open `index.html` in a recent browser, or serve this directory with any static file server.
