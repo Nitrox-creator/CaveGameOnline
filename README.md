@@ -23,9 +23,11 @@ Open `index.html` in a recent browser, or serve this directory with any static f
 
 The world is 96 × 96 tiles and is generated from a displayed seed. Progress is kept in this browser and can be exported from the **Save** panel or imported using the **Import** button.
 
-## Java mods
+## JavaScript mods
 
-The **Java mods** panel contains an editable Fabric mod starter and downloads its Java source and `fabric.mod.json`. GitHub Pages serves static browser files; it cannot run Java mods in the game. The exported starter is for a separate Fabric 1.21.1 development project and must be compiled with the Fabric toolchain before it can be used in a Java game.
+Open **Mods JavaScript** in the game to edit, run, import, and download a `.js` mod directly in the browser. The in-game API supports `mod:load`, `game:start`, `player:mine`, and `player:place` events, plus `api.notify`, `api.getPlayer`, `api.getInventory`, and `api.addItem`.
+
+The editor keeps its source in this browser. Downloaded mods can be shared as JavaScript files and imported from the mod panel; importing only loads the code, and you must explicitly run it. Mods run with the browser page's permissions and are not sandboxed; only run code you trust.
 
 ## License
 

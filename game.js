@@ -79,6 +79,8 @@
   let audioContext;
   let minimapBase;
   const keys = new Set();
+  let modHandlers = new Map();
+  const MOD_EVENTS = new Set(["mod:load", "game:start", "player:mine", "player:place"]);
 
   function randomSeed() {
     return Math.floor(Math.random() * 2_000_000_000) + 1;
@@ -471,6 +473,7 @@
       }
       sound("wood");
       updateUi();
+      emitModEvent("player:mine", { x, y, type: "tree" });
       return;
     }
     if (tile.feature?.type === "flower") {
@@ -479,6 +482,7 @@
       showToast("Une jolie fleur rejoint ton sac.");
       sound("collect");
       updateUi();
+      emitModEvent("player:mine", { x, y, type: "flower" });
       return;
     }
     if (tile.feature?.type === "rock") {
@@ -487,6 +491,7 @@
       showToast("Pierre récoltée : +1");
       sound("collect");
       updateUi();
+      emitModEvent("player:mine", { x, y, type: "rock" });
       return;
     }
     if (topType(tile) === "water") {
@@ -506,6 +511,7 @@
     showToast(`+1 ${ITEMS[removed.type]?.label || "terre"}`);
     sound("mine");
     updateUi();
+    emitModEvent("player:mine", { x, y, type: removed.type });
   }
 
   function placeAt(x, y) {
@@ -536,6 +542,7 @@
     showToast(`${ITEMS[block].label} posé avec soin.`);
     sound("place");
     updateUi();
+    emitModEvent("player:place", { x, y, type: block });
   }
 
   function interact() {
@@ -651,6 +658,61 @@
     ui.toast.classList.add("visible");
     window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => ui.toast.classList.remove("visible"), 1900);
+  }
+
+  function createModApi(handlers) {
+    return Object.freeze({
+      on(eventName, handler) {
+        if (!MOD_EVENTS.has(eventName)) {
+          throw new Error(`Événement de mod inconnu : ${eventName}`);
+        }
+        if (typeof handler !== "function") {
+          throw new TypeError("Le gestionnaire d'événement doit être une fonction.");
+        }
+        const listeners = handlers.get(eventName) || [];
+        listeners.push(handler);
+        handlers.set(eventName, listeners);
+      },
+      notify(message) {
+        if (typeof message !== "string" || !message.trim()) {
+          throw new TypeError("Le message du mod doit être une chaîne non vide.");
+        }
+        showToast(message.slice(0, 180));
+      },
+      getPlayer() {
+        const tile = getTile(Math.round(player.x), Math.round(player.y));
+        return Object.freeze({
+          x: player.x,
+          y: player.y,
+          health: player.health,
+          energy: player.energy,
+          biome: tile?.biome || "meadow"
+        });
+      },
+      getInventory() {
+        return Object.freeze({ ...inventory });
+      },
+      addItem(item, amount = 1) {
+        if (!Object.hasOwn(inventory, item) || !Number.isInteger(amount) || amount < 1 || amount > 99) {
+          throw new TypeError("Objet ou quantité invalide (quantité : 1 à 99).");
+        }
+        const added = Math.min(amount, 99999 - inventory[item]);
+        inventory[item] += added;
+        updateUi();
+        return added > 0;
+      }
+    });
+  }
+
+  function emitModEvent(eventName, detail = {}) {
+    for (const handler of [...(modHandlers.get(eventName) || [])]) {
+      try {
+        handler(Object.freeze({ ...detail }));
+      } catch (error) {
+        console.error(`Erreur dans le mod JavaScript (${eventName}).`, error);
+        showToast("Erreur dans le mod JavaScript (voir la console).");
+      }
+    }
   }
 
   function sound(kind) {
@@ -910,64 +972,85 @@
     });
   }
 
-  const javaTemplate = `package com.example.vallee;
+  const jsTemplate = `api.on("mod:load", () => {
+  api.notify("Mon mod JavaScript est chargé !");
+});
 
-import net.fabricmc.api.ModInitializer;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+api.on("game:start", () => {
+  api.notify("Bon jeu avec mon mod !");
+});
 
-public class ValleeMod implements ModInitializer {
-    public static final String MOD_ID = "vallee_mod";
-    public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
-
-    @Override
-    public void onInitialize() {
-        LOGGER.info("Mon mod Vallée Sauvage est chargé !");
-        // Ajoute ici tes blocs, objets et recettes Fabric.
-    }
-}`;
+api.on("player:mine", ({ type }) => {
+  if (type === "flower" && api.addItem("apple", 1)) {
+    api.notify("La fleur t'a donné une pomme !");
+  }
+});`;
 
   function openModsModal() {
-    const savedCode = localStorage.getItem("vallee-java-mod-code") || javaTemplate;
-    openModal("Atelier de mods Java", "TON IDÉE, TON MOD", `
-      <p class="modal-copy">Écris le point de départ de ton mod Fabric, personnalise son identifiant et exporte les fichiers source. Tu peux modifier le code directement ici.</p>
-      <div class="note"><strong>À savoir :</strong> GitHub Pages exécute le jeu dans le navigateur et ne peut pas lancer de code Java. Ces fichiers sont un point de départ pour un projet Fabric Java 1.21.1 séparé : il faudra les compiler avec le kit de développement Fabric.</div>
+    const savedCode = localStorage.getItem("vallee-js-mod-code") || jsTemplate;
+    openModal("Atelier de mods JavaScript", "TON IDÉE, TON MOD", `
+      <p class="modal-copy">Écris ton mod JavaScript, exécute-le dans la vallée ou télécharge-le comme fichier <code>.js</code>. Aucun compilateur ni installation n'est nécessaire.</p>
+      <div class="note"><strong>API disponible :</strong> <code>api.on</code> écoute <code>mod:load</code>, <code>game:start</code>, <code>player:mine</code> ou <code>player:place</code> (ces deux derniers transmettent <code>{x, y, type}</code>). Utilise <code>api.notify(message)</code>, <code>api.getPlayer()</code>, <code>api.getInventory()</code> ou <code>api.addItem(item, quantité)</code> (1 à 99). Le code exécuté n'est pas isolé : n'active que des mods de confiance.</div>
       <label class="form-label" for="mod-name">Identifiant du mod (minuscules, chiffres et _)</label>
-      <input class="text-input" id="mod-name" maxlength="32" value="vallee_mod" spellcheck="false">
-      <label class="form-label" for="java-code">ValleeMod.java</label>
-      <textarea class="code-editor" id="java-code" spellcheck="false"></textarea>
-      <div class="modal-buttons"><button class="action-button" id="download-java">↓ Télécharger les fichiers Java</button><button class="action-button secondary" id="reset-java">Réinitialiser le modèle</button></div>
-      <p class="modal-copy" style="margin-top:12px">Le téléchargement inclut la classe Java modifiable et <code>fabric.mod.json</code>. Ajoute Fabric Loader et le SDK Fabric à ton propre projet pour compiler ton mod.</p>
+      <input class="text-input" id="mod-name" maxlength="32" value="mon_mod" spellcheck="false">
+      <label class="form-label" for="js-code">Code JavaScript du mod</label>
+      <textarea class="code-editor" id="js-code" spellcheck="false"></textarea>
+      <div class="modal-buttons"><button class="action-button" id="run-js-mod">▶ Exécuter le mod</button><button class="action-button secondary" id="import-js-mod">↑ Importer un fichier .js</button><button class="action-button secondary" id="download-js-mod">↓ Télécharger le fichier .js</button><button class="action-button secondary" id="reset-js-mod">Réinitialiser le modèle</button></div>
+      <input id="mod-file" type="file" accept=".js,text/javascript" hidden>
+      <p class="error-text hidden" id="mod-error" role="status"></p>
+      <p class="modal-copy" style="margin-top:12px">Les modifications de l'éditeur sont enregistrées dans ce navigateur. L'import charge le code sans l'exécuter : vérifie-le puis clique sur « Exécuter le mod ». Le mod actif reste actif jusqu'au rechargement de la page.</p>
     `);
-    const editor = document.querySelector("#java-code");
+    const editor = document.querySelector("#js-code");
     const nameInput = document.querySelector("#mod-name");
     editor.value = savedCode;
-    editor.addEventListener("input", () => localStorage.setItem("vallee-java-mod-code", editor.value));
+    editor.addEventListener("input", () => localStorage.setItem("vallee-js-mod-code", editor.value));
+    const errorNode = document.querySelector("#mod-error");
+    const modFileInput = document.querySelector("#mod-file");
+    document.querySelector("#import-js-mod").addEventListener("click", () => modFileInput.click());
+    modFileInput.addEventListener("change", async () => {
+      const file = modFileInput.files?.[0];
+      if (!file) return;
+      try {
+        editor.value = await file.text();
+        localStorage.setItem("vallee-js-mod-code", editor.value);
+        errorNode.classList.add("hidden");
+        showToast("Code importé. Vérifie-le avant de l'exécuter.");
+      } catch (error) {
+        console.error("Could not read JavaScript mod file.", error);
+        errorNode.textContent = `Impossible de lire le fichier : ${error instanceof Error ? error.message : String(error)}`;
+        errorNode.classList.remove("hidden");
+      } finally {
+        modFileInput.value = "";
+      }
+    });
     nameInput.addEventListener("input", () => {
       nameInput.value = nameInput.value.toLowerCase().replace(/[^a-z0-9_]/g, "_").slice(0, 32);
     });
-    document.querySelector("#reset-java").addEventListener("click", () => {
-      editor.value = javaTemplate;
-      localStorage.setItem("vallee-java-mod-code", javaTemplate);
-      showToast("Modèle Java réinitialisé.");
+    document.querySelector("#reset-js-mod").addEventListener("click", () => {
+      editor.value = jsTemplate;
+      localStorage.setItem("vallee-js-mod-code", jsTemplate);
+      showToast("Modèle JavaScript réinitialisé.");
     });
-    document.querySelector("#download-java").addEventListener("click", () => {
-      const modId = nameInput.value || "vallee_mod";
-      const source = editor.value.replaceAll("vallee_mod", modId);
-      const className = "ValleeMod";
-      const manifest = {
-        schemaVersion: 1,
-        id: modId,
-        version: "1.0.0",
-        name: modId.replaceAll("_", " "),
-        description: "Mon premier mod créé dans l'Atelier de la Vallée Sauvage.",
-        environment: "*",
-        entrypoints: { main: [`com.example.vallee.${className}`] },
-        depends: { fabricloader: ">=0.16.0", minecraft: "~1.21.1", java: ">=21", "fabric-api": "*" }
-      };
-      download("ValleeMod.java", source, "text/x-java-source;charset=utf-8");
-      download("fabric.mod.json", JSON.stringify(manifest, null, 2));
-      showToast("Sources du mod Java téléchargées.");
+    document.querySelector("#run-js-mod").addEventListener("click", () => {
+      try {
+        const nextHandlers = new Map();
+        const installMod = new Function("api", `"use strict";\n${editor.value}`);
+        installMod(createModApi(nextHandlers));
+        modHandlers = nextHandlers;
+        errorNode.classList.add("hidden");
+        showToast("Mod JavaScript exécuté !");
+        emitModEvent("mod:load");
+        if (started) emitModEvent("game:start");
+      } catch (error) {
+        console.error("Could not run JavaScript mod.", error);
+        errorNode.textContent = `Impossible d'exécuter le mod : ${error instanceof Error ? error.message : String(error)}`;
+        errorNode.classList.remove("hidden");
+      }
+    });
+    document.querySelector("#download-js-mod").addEventListener("click", () => {
+      const modId = nameInput.value || "mon_mod";
+      download(`${modId}.js`, editor.value, "text/javascript;charset=utf-8");
+      showToast("Mod JavaScript téléchargé.");
     });
   }
 
@@ -1011,6 +1094,7 @@ public class ValleeMod implements ModInitializer {
     updateUi();
     saveToBrowser();
     showToast("Bienvenue dans la vallée. Elle est à toi !");
+    emitModEvent("game:start");
   }
 
   document.addEventListener("mousemove", event => {
