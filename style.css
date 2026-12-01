@@ -162,3 +162,51 @@ kbd{font:600 9px var(--font);padding:1px 4px;background:#39443a;border:1px solid
 @media(max-width:1050px){.game-shell{padding:0 16px 16px}.game-layout{grid-template-columns:190px minmax(0,1fr)}.right-panel{display:none}.panel{padding:14px;min-height:650px}.canvas-wrap{min-height:560px}.world-bottom{flex-wrap:wrap}.bottom-actions{margin-left:auto}}
 @media(max-width:700px){.game-shell{padding:0 9px 10px}.topbar{height:61px}.brand-mark{width:32px;height:32px}.world-label{display:none}.top-actions{gap:7px}.save-button{padding:0 9px}.save-button span{display:none}.game-layout{display:flex;flex-direction:column;gap:8px;margin-top:8px;min-height:0}.left-panel{display:none}.world-panel{min-height:calc(100vh - 79px)}.canvas-wrap{flex:1;min-height:calc(100vh - 162px);max-height:none}.world-bottom{min-height:53px;padding:7px}.quest small{max-width:165px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bottom-actions{gap:4px}.subtle-button{font-size:0;padding:8px}.subtle-button span{font-size:13px;margin:0}.map-card{width:94px;height:96px;padding:5px}#minimap{width:75px;height:75px}.map-card>b{font-size:6px;margin-top:2px}.map-card>span{left:44px;top:5px}.hotbar{bottom:38px;gap:3px;padding:4px}.hotbar-slot{width:39px;height:40px}.slot-glyph{font-size:19px}.world-hint{font-size:7px}.game-hud{inset:9px 9px auto}.center-message{padding:20px 15px}.center-message h1{font-size:25px}}
 @media(max-width:380px){.hotbar-slot{width:34px;height:37px}.world-hint{font-size:6px}.key-hint{font-size:7px}.subtle-button{padding:7px}.quest small{max-width:125px}}
+
+.import-button{height:36px;padding:0 12px;border:1px solid #53634a;border-radius:9px;background:#a5c96f;color:#17221a;font-size:11px;font-weight:800}
+.import-button:hover{background:#c2e38c}
+.survival-card{position:absolute;left:0;top:61px;display:flex;gap:7px;padding:7px 9px;border:1px solid #ffffff35;border-radius:8px;background:#142018b8;backdrop-filter:blur(8px);font:700 10px var(--display);color:#e2eee0}
+.survival-card span:first-child{color:#f18a7d}
+.survival-card span:last-child{color:#e7ca74}
+.crosshair{position:absolute;z-index:2;left:50%;top:50%;width:17px;height:17px;transform:translate(-50%,-50%);pointer-events:none;filter:drop-shadow(0 1px 2px #102018)}
+.crosshair i{position:absolute;display:block;background:#f4f4e7;border-radius:2px}
+.crosshair i:first-child{width:2px;height:17px;left:7px;top:0}
+.crosshair i:last-child{width:17px;height:2px;left:0;top:7px}
+.is-playing{overflow:hidden}
+.is-playing .game-shell{max-width:none;padding:0 18px 12px}
+.is-playing .topbar{height:62px;border-bottom:1px solid #ffffff14}
+.is-playing .game-layout{display:block;min-height:0;margin-top:8px}
+.is-playing .left-panel,.is-playing .right-panel{display:none}
+.is-playing .world-panel{height:calc(100vh - 82px);gap:0;position:relative}
+.is-playing .canvas-wrap{height:100%;min-height:0;max-height:none;border-color:#53644d;border-radius:12px}
+.is-playing .world-bottom{position:absolute;top:10px;left:50%;right:auto;bottom:auto;z-index:6;width:max-content;max-width:calc(100% - 60px);min-height:0;padding:0;border:0;background:transparent;pointer-events:none;transform:translateX(-50%)}
+.is-playing .quest{display:none}
+.is-playing .bottom-actions{display:flex;margin-left:0;pointer-events:auto}
+.is-playing .hotbar{bottom:22px;gap:4px;padding:7px;border:1px solid #ffffff47;border-radius:5px;background:#111713b8}
+.is-playing .hotbar-slot{width:48px;height:48px;border-radius:3px;background:#11171377;border:1px solid #ffffff62}
+.is-playing .hotbar-slot.selected{border:2px solid #f4edce;background:#ffffff25;box-shadow:0 0 0 1px #222a}
+.is-playing .slot-key{top:3px;left:5px;color:#fff;text-shadow:0 1px 2px #000}
+.is-playing .world-hint{bottom:5px;padding:4px 8px;border-radius:4px;background:#1016118c}
+.is-playing .map-card{width:124px;height:124px}
+.is-playing #minimap{width:94px;height:94px}
+.is-playing .center-message{width:min(410px,calc(100% - 36px));padding:30px 24px;background:#101913e8;border-color:#d8e6c45c}
+.is-playing .paused-overlay{background:#09110dbb}
+.is-playing .toast{top:16%}
+@media(max-width:700px){
+  .import-button{padding:0 8px}
+  .is-playing .game-shell{padding:0 7px 7px}
+  .is-playing .topbar{height:54px}
+  .is-playing .world-panel{height:calc(100vh - 62px);min-height:0}
+  .is-playing .canvas-wrap{min-height:0}
+  .is-playing .map-card{width:91px;height:94px}
+  .is-playing #minimap{width:69px;height:69px}
+  .is-playing .survival-card{top:53px;left:0}
+  .is-playing .hotbar{bottom:21px;gap:2px;padding:5px}
+  .is-playing .hotbar-slot{width:39px;height:42px}
+  .is-playing .slot-glyph{font-size:19px}
+  .is-playing .world-hint{bottom:2px}
+}
+@media(max-width:380px){
+  .import-button{font-size:10px}
+  .is-playing .hotbar-slot{width:34px;height:38px}
+}

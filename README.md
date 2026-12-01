@@ -1,6 +1,6 @@
-# CaveGameOnline
+# Vallée sauvage
 
-A small, original, browser-playable voxel sandbox. It runs as a static site: no server, account, or build step is required.
+An original, browser-playable voxel sandbox with a first-person view. It runs as a static site: no server, account, or build step is required.
 
 ## Play online
 
@@ -12,16 +12,16 @@ Open `index.html` in a recent browser, or serve this directory with any static f
 
 ## Controls
 
-- **WASD / arrow keys**: move
-- **Left click** a nearby tile or **E**: mine
-- **Right click** a nearby tile or **Q**: place the selected block
+- **WASD**: move; **mouse**: look around (click to capture the mouse)
+- **Left click** the targeted tile or **E**: mine
+- **Right click** the targeted tile or **Q**: place the selected block
 - **1–6**: select a hotbar slot
 - **F**: interact with nearby animals
 - **Space**: repel a nearby shadow
 - **R**: eat an apple to restore health and energy
 - **Escape**: pause
 
-The world is 96 × 96 tiles and is generated from a displayed seed. Progress is kept in this browser and can be exported to, or imported from, a JSON save file using the **Save** panel.
+The world is 96 × 96 tiles and is generated from a displayed seed. Progress is kept in this browser and can be exported from the **Save** panel or imported using the **Import** button.
 
 ## Java mods
 

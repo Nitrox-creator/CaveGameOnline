@@ -2,9 +2,7 @@
   "use strict";
 
   const SIZE = 96;
-  const TILE_W = 36;
-  const TILE_H = 20;
-  const BLOCK_H = 8;
+  const FIELD_OF_VIEW = Math.PI / 2.8;
   const SAVE_KEY = "vallee-sauvage-save-v1";
   const SLOT_TYPES = ["dirt", "stone", "wood", "leaves", "torch", "flower"];
   const ITEMS = {
@@ -33,8 +31,10 @@
     seed: document.querySelector("#seed-label"),
     position: document.querySelector("#position-label"),
     health: document.querySelector("#health-value"),
+    hudHealth: document.querySelector("#hud-health"),
     healthMeter: document.querySelector("#health-meter"),
     energy: document.querySelector("#energy-value"),
+    hudEnergy: document.querySelector("#hud-energy"),
     energyMeter: document.querySelector("#energy-meter"),
     inventory: document.querySelector("#inventory-list"),
     inventoryCount: document.querySelector("#inventory-count"),
@@ -62,7 +62,7 @@
   let seed = randomSeed();
   let random = seededRandom(seed);
   let world = [];
-  let player = { x: 48, y: 48, health: 100, energy: 100, facing: 1 };
+  let player = { x: 48, y: 48, health: 100, energy: 100, heading: 0, pitch: 0 };
   let inventory = { dirt: 10, stone: 5, wood: 6, leaves: 0, torch: 3, flower: 0, apple: 3, pickaxe: 0 };
   let mobs = [];
   let selectedSlot = 0;
@@ -79,7 +79,6 @@
   let audioContext;
   let minimapBase;
   const keys = new Set();
-  let pointer = { x: -1, y: -1 };
 
   function randomSeed() {
     return Math.floor(Math.random() * 2_000_000_000) + 1;
@@ -212,23 +211,149 @@
     render();
   }
 
-  function project(x, y, z, width, height) {
-    const px = width / 2 + (x - player.x - (y - player.y)) * TILE_W / 2;
-    const py = height * 0.51 + (x - player.x + y - player.y) * TILE_H / 2 - z * BLOCK_H;
-    return [px, py];
-  }
+  function drawFirstPersonWorld(width, height, night) {
+    const horizon = height * (0.42 - player.pitch * 0.5);
+    const focalLength = width / (2 * Math.tan(FIELD_OF_VIEW / 2));
+    const currentTile = getTile(Math.round(player.x), Math.round(player.y));
+    const eyeHeight = topLevel(currentTile) + 1.55;
+    const directionX = Math.sin(player.heading);
+    const directionY = -Math.cos(player.heading);
+    const rightX = Math.cos(player.heading);
+    const rightY = Math.sin(player.heading);
+    const sky = ctx.createLinearGradient(0, 0, 0, horizon * 1.4);
+    sky.addColorStop(0, night > 0.1 ? "#172435" : "#71a6c1");
+    sky.addColorStop(1, night > 0.1 ? "#71808a" : "#c2d4bd");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = night > 0 ? `rgba(15, 25, 39, ${night * 0.4})` : "#0000";
+    if (night > 0) ctx.fillRect(0, 0, width, horizon);
+    ctx.fillStyle = "#81916d";
+    ctx.fillRect(0, horizon, width, height - horizon);
 
-  function polygon(points, color, stroke = null) {
-    ctx.beginPath();
-    ctx.moveTo(points[0][0], points[0][1]);
-    for (let i = 1; i < points.length; i += 1) ctx.lineTo(points[i][0], points[i][1]);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-    if (stroke) {
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 0.6;
-      ctx.stroke();
+    const rayStep = width > 900 ? 2 : 1;
+    const maxDistance = 32;
+    for (let screenX = 0; screenX < width; screenX += rayStep) {
+      const cameraX = (screenX + rayStep / 2 - width / 2) / focalLength;
+      const rayAngle = player.heading + Math.atan(cameraX);
+      const rayX = Math.sin(rayAngle);
+      const rayY = -Math.cos(rayAngle);
+      let cellX = Math.floor(player.x);
+      let cellY = Math.floor(player.y);
+      const stepX = Math.sign(rayX) || 1;
+      const stepY = Math.sign(rayY) || 1;
+      const deltaX = rayX === 0 ? Infinity : Math.abs(1 / rayX);
+      const deltaY = rayY === 0 ? Infinity : Math.abs(1 / rayY);
+      let sideX = rayX === 0 ? Infinity : (rayX > 0 ? cellX + 1 - player.x : player.x - cellX) * deltaX;
+      let sideY = rayY === 0 ? Infinity : (rayY > 0 ? cellY + 1 - player.y : player.y - cellY) * deltaY;
+      let lastLevel = topLevel(currentTile);
+      let previousFloorY = height;
+
+      while (Math.min(sideX, sideY) < maxDistance) {
+        let distance;
+        let side;
+        if (sideX < sideY) {
+          distance = sideX;
+          sideX += deltaX;
+          cellX += stepX;
+          side = 0;
+        } else {
+          distance = sideY;
+          sideY += deltaY;
+          cellY += stepY;
+          side = 1;
+        }
+        const tile = getTile(cellX, cellY);
+        if (!tile) break;
+        distance *= Math.cos(rayAngle - player.heading);
+        const level = topLevel(tile);
+        const floorY = horizon + (eyeHeight - level) * focalLength / Math.max(distance, 0.35);
+        const left = screenX;
+        const stripWidth = Math.min(rayStep + 1, width - screenX);
+
+        if (Math.abs(level - lastLevel) > 0.08) {
+          const highY = horizon + (eyeHeight - Math.max(level, lastLevel)) * focalLength / Math.max(distance, 0.35);
+          const lowY = horizon + (eyeHeight - Math.min(level, lastLevel)) * focalLength / Math.max(distance, 0.35);
+          const wallColor = groundColor(level > lastLevel ? topType(tile) : topType(getTile(cellX - (side === 0 ? stepX : 0), cellY - (side === 1 ? stepY : 0))), cellX, cellY);
+          ctx.globalAlpha = side === 0 ? 0.82 : 0.66;
+          ctx.fillStyle = wallColor;
+          ctx.fillRect(left, Math.max(0, highY), stripWidth, Math.max(1, Math.min(height, lowY) - Math.max(0, highY)));
+          ctx.globalAlpha = 1;
+        }
+
+        const bandTop = Math.max(0, Math.min(previousFloorY, floorY));
+        const bandBottom = Math.min(height, Math.max(previousFloorY, floorY));
+        if (bandBottom > bandTop) {
+          const shade = Math.max(0.42, 1 - distance / 54 - night * 0.35);
+          ctx.globalAlpha = shade;
+          ctx.fillStyle = groundColor(topType(tile), cellX, cellY);
+          ctx.fillRect(left, bandTop, stripWidth, bandBottom - bandTop + 1);
+          ctx.globalAlpha = 1;
+          if (topType(tile) === "water") {
+            ctx.fillStyle = `rgba(71, 157, 170, ${Math.max(0.22, 0.68 - distance / 55)})`;
+            ctx.fillRect(left, bandTop, stripWidth, bandBottom - bandTop + 1);
+          }
+        }
+        previousFloorY = floorY;
+        lastLevel = level;
+      }
+    }
+
+    ctx.fillStyle = `rgba(15, 25, 39, ${night * 0.28})`;
+    if (night > 0) ctx.fillRect(0, horizon, width, height - horizon);
+
+    const sprites = [];
+    for (let y = Math.max(0, Math.floor(player.y - maxDistance)); y < Math.min(SIZE, player.y + maxDistance); y += 1) {
+      for (let x = Math.max(0, Math.floor(player.x - maxDistance)); x < Math.min(SIZE, player.x + maxDistance); x += 1) {
+        const tile = getTile(x, y);
+        if (tile?.feature) sprites.push({ x: x + 0.5, y: y + 0.5, type: tile.feature.type, level: topLevel(tile), distance: Math.hypot(x + 0.5 - player.x, y + 0.5 - player.y) });
+      }
+    }
+    for (const mob of mobs) {
+      sprites.push({ x: mob.x, y: mob.y, type: mob.type, level: topLevel(getTile(Math.round(mob.x), Math.round(mob.y))), distance: Math.hypot(mob.x - player.x, mob.y - player.y) });
+    }
+    sprites.sort((a, b) => b.distance - a.distance);
+    for (const sprite of sprites) {
+      const dx = sprite.x - player.x;
+      const dy = sprite.y - player.y;
+      const depth = dx * directionX + dy * directionY;
+      if (depth < 0.45 || depth > maxDistance) continue;
+      const lateral = dx * rightX + dy * rightY;
+      const centerX = width / 2 + lateral * focalLength / depth;
+      const baseY = horizon + (eyeHeight - sprite.level) * focalLength / depth;
+      const scale = focalLength / depth;
+      const spriteWidth = Math.max(2, scale * (sprite.type === "tree" ? 0.8 : 0.62));
+      const spriteHeight = scale * (sprite.type === "tree" ? 3.1 : sprite.type === "rock" ? 0.5 : 1.05);
+      if (centerX + spriteWidth < 0 || centerX - spriteWidth > width || baseY < 0) continue;
+      if (sprite.type === "tree") {
+        ctx.fillStyle = "#64462f";
+        ctx.fillRect(centerX - spriteWidth * 0.12, baseY - spriteHeight * 0.56, spriteWidth * 0.24, spriteHeight * 0.56);
+        ctx.fillStyle = "#285638";
+        ctx.beginPath();
+        ctx.moveTo(centerX, baseY - spriteHeight);
+        ctx.lineTo(centerX + spriteWidth * 0.58, baseY - spriteHeight * 0.48);
+        ctx.lineTo(centerX + spriteWidth * 0.4, baseY - spriteHeight * 0.16);
+        ctx.lineTo(centerX - spriteWidth * 0.4, baseY - spriteHeight * 0.16);
+        ctx.lineTo(centerX - spriteWidth * 0.58, baseY - spriteHeight * 0.48);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = "#417347";
+        ctx.beginPath();
+        ctx.moveTo(centerX, baseY - spriteHeight);
+        ctx.lineTo(centerX + spriteWidth * 0.43, baseY - spriteHeight * 0.55);
+        ctx.lineTo(centerX - spriteWidth * 0.43, baseY - spriteHeight * 0.55);
+        ctx.closePath();
+        ctx.fill();
+      } else if (sprite.type === "flower" || sprite.type === "rock") {
+        ctx.fillStyle = sprite.type === "flower" ? "#f5d875" : "#9ba39a";
+        ctx.beginPath();
+        ctx.ellipse(centerX, baseY - spriteHeight * 0.45, spriteWidth * 0.35, spriteHeight * 0.42, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.font = `${Math.max(12, spriteHeight * 0.82)}px system-ui, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(MOB_TYPES[sprite.type].glyph, centerX, baseY);
+      }
     }
   }
 
@@ -253,116 +378,6 @@
     return selected[Math.min(selected.length - 1, index)];
   }
 
-  function drawTile(x, y, tile, width, height) {
-    const [sx, sy] = project(x, y, topLevel(tile), width, height);
-    const hw = TILE_W / 2;
-    const hh = TILE_H / 2;
-    const top = [[sx, sy - hh], [sx + hw, sy], [sx, sy + hh], [sx - hw, sy]];
-    const type = topType(tile);
-    const depth = Math.min(5, tile.layers.length) * BLOCK_H + tile.height * 2.4;
-    const sides = type === "water" ? 4 : depth;
-    polygon([[sx - hw, sy], [sx, sy + hh], [sx, sy + hh + sides], [sx - hw, sy + sides]], type === "water" ? "#438487" : groundColor(type, x, y));
-    polygon([[sx + hw, sy], [sx, sy + hh], [sx, sy + hh + sides], [sx + hw, sy + sides]], type === "water" ? "#38777b" : groundColor(type, x + 1, y + 3));
-    polygon(top, groundColor(type, x, y), type === "water" ? "#9de0ce55" : "#263d2740");
-    if (type === "water") {
-      const ripple = hash(x, y, 77);
-      if (ripple > 0.8) {
-        ctx.strokeStyle = "#dbfff059";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(sx - 5, sy - 1);
-        ctx.lineTo(sx + 4, sy + 1);
-        ctx.stroke();
-      }
-    }
-    if (tile.feature) drawFeature(tile.feature, sx, sy - hh, x, y);
-    if (tile.placed) {
-      drawPlacedBlock(topType(tile), sx, sy - hh, x, y);
-    }
-  }
-
-  function drawFeature(feature, sx, sy, x, y) {
-    if (feature.type === "tree") {
-      ctx.fillStyle = "#765238";
-      ctx.fillRect(sx - 3, sy - 24, 6, 25);
-      polygon([[sx, sy - 49], [sx + 17, sy - 34], [sx + 11, sy - 23], [sx - 13, sy - 23], [sx - 18, sy - 35]], "#396e42");
-      polygon([[sx, sy - 61], [sx + 13, sy - 48], [sx + 11, sy - 37], [sx - 12, sy - 37], [sx - 14, sy - 49]], "#4d8750");
-      polygon([[sx, sy - 70], [sx + 8, sy - 57], [sx - 8, sy - 57]], "#629b58");
-      ctx.fillStyle = "#83b369";
-      ctx.fillRect(sx - 8, sy - 46, 4, 3);
-      ctx.fillRect(sx + 5, sy - 57, 4, 3);
-    } else if (feature.type === "flower") {
-      ctx.strokeStyle = "#477a40";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.lineTo(sx, sy - 9);
-      ctx.stroke();
-      ctx.fillStyle = hash(x, y, 3) > 0.5 ? "#f5d875" : "#e4dbe3";
-      ctx.beginPath();
-      ctx.arc(sx, sy - 10, 3.2, 0, Math.PI * 2);
-      ctx.fill();
-    } else if (feature.type === "rock") {
-      polygon([[sx - 7, sy], [sx - 5, sy - 8], [sx + 2, sy - 11], [sx + 8, sy - 5], [sx + 6, sy]], "#89918b");
-      polygon([[sx - 4, sy - 7], [sx + 2, sy - 10], [sx + 1, sy - 4]], "#b3b8a9");
-    }
-  }
-
-  function drawPlacedBlock(type, sx, sy, x, y) {
-    const hw = TILE_W / 3;
-    const hh = TILE_H / 3;
-    const h = BLOCK_H * 1.2;
-    const top = [[sx, sy - hh], [sx + hw, sy], [sx, sy + hh], [sx - hw, sy]];
-    polygon([[sx - hw, sy], [sx, sy + hh], [sx, sy + hh + h], [sx - hw, sy + h]], groundColor(type, x, y));
-    polygon([[sx + hw, sy], [sx, sy + hh], [sx, sy + hh + h], [sx + hw, sy + h]], groundColor(type, x + 5, y + 2));
-    polygon(top, groundColor(type, x + 2, y + 2), "#ffffff30");
-    if (type === "torch") {
-      ctx.fillStyle = "#714a2d";
-      ctx.fillRect(sx - 1, sy - 12, 3, 10);
-      ctx.fillStyle = "#ffda79";
-      ctx.beginPath();
-      ctx.arc(sx, sy - 14, 3.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#ff9348";
-      ctx.beginPath();
-      ctx.arc(sx, sy - 15, 2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  function drawMob(mob, width, height) {
-    const tile = getTile(Math.round(mob.x), Math.round(mob.y));
-    const [sx, sy] = project(mob.x, mob.y, topLevel(tile) + 0.12, width, height);
-    ctx.fillStyle = "#26322655";
-    ctx.beginPath();
-    ctx.ellipse(sx, sy + 2, 9, 4, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.font = "19px system-ui, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "bottom";
-    ctx.fillText(MOB_TYPES[mob.type].glyph, sx, sy);
-  }
-
-  function drawPlayer(width, height) {
-    const tile = getTile(Math.round(player.x), Math.round(player.y));
-    const [sx, sy] = project(player.x, player.y, topLevel(tile) + 0.12, width, height);
-    ctx.fillStyle = "#26322670";
-    ctx.beginPath();
-    ctx.ellipse(sx, sy + 1, 9, 4, 0, 0, Math.PI * 2);
-    ctx.fill();
-    polygon([[sx - 5, sy - 16], [sx, sy - 19], [sx + 6, sy - 16], [sx + 5, sy - 7], [sx, sy - 3], [sx - 5, sy - 7]], "#53785a");
-    ctx.fillStyle = "#e7c495";
-    ctx.beginPath();
-    ctx.arc(sx, sy - 22, 5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "#5b4636";
-    ctx.fillRect(sx - 4, sy - 26, 8, 3);
-    ctx.fillStyle = "#f4ead7";
-    ctx.beginPath();
-    ctx.arc(sx + player.facing * 2, sy - 22, 1, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
   function nightFactor() {
     const hour = dayMinutes / 60;
     if (hour < 5 || hour > 20) return 0.54;
@@ -377,64 +392,24 @@
     const width = canvas.width / ratio;
     const height = canvas.height / ratio;
     if (!width || !height) return;
-    ctx.clearRect(0, 0, width, height);
-    const hour = dayMinutes / 60;
-    const night = nightFactor();
-    const sky = hour > 18 || hour < 6 ? "#546a74" : "#8fc6bd";
-    const meadow = ctx.createLinearGradient(0, 0, 0, height);
-    meadow.addColorStop(0, sky);
-    meadow.addColorStop(1, "#a9c98e");
-    ctx.fillStyle = meadow;
-    ctx.fillRect(0, 0, width, height);
-    const range = Math.ceil((width / TILE_W + height / TILE_H) * 0.75) + 3;
-    const minX = Math.max(0, Math.floor(player.x - range));
-    const maxX = Math.min(SIZE - 1, Math.ceil(player.x + range));
-    const minY = Math.max(0, Math.floor(player.y - range));
-    const maxY = Math.min(SIZE - 1, Math.ceil(player.y + range));
-    const tiles = [];
-    for (let y = minY; y <= maxY; y += 1) {
-      for (let x = minX; x <= maxX; x += 1) {
-        const [sx, sy] = project(x, y, topLevel(getTile(x, y)), width, height);
-        if (sx < -TILE_W || sx > width + TILE_W || sy < -85 || sy > height + 40) continue;
-        tiles.push({ x, y, tile: getTile(x, y), order: x + y });
-      }
-    }
-    tiles.sort((a, b) => a.order - b.order || a.x - b.x);
-    for (const item of tiles) drawTile(item.x, item.y, item.tile, width, height);
-    const actors = mobs.map(mob => ({ kind: "mob", item: mob, order: mob.x + mob.y }))
-      .concat([{ kind: "player", item: player, order: player.x + player.y }])
-      .sort((a, b) => a.order - b.order);
-    for (const actor of actors) {
-      if (actor.kind === "player") drawPlayer(width, height);
-      else drawMob(actor.item, width, height);
-    }
-    if (night > 0) {
-      ctx.fillStyle = `rgba(18, 30, 48, ${night * 0.47})`;
-      ctx.fillRect(0, 0, width, height);
-      for (const mob of mobs) {
-        if (mob.type !== "zombie") continue;
-        const [sx, sy] = project(mob.x, mob.y, topLevel(getTile(Math.round(mob.x), Math.round(mob.y))) + 0.12, width, height);
-        const light = ctx.createRadialGradient(sx, sy - 9, 1, sx, sy - 9, 48);
-        light.addColorStop(0, "rgba(224, 120, 83, .23)");
-        light.addColorStop(1, "rgba(224, 120, 83, 0)");
-        ctx.fillStyle = light;
-        ctx.fillRect(sx - 48, sy - 57, 96, 96);
-      }
-    }
-    drawHover(width, height);
+    drawFirstPersonWorld(width, height, nightFactor());
     drawMinimap();
   }
 
-  function drawHover(width, height) {
-    if (pointer.x < 0 || !started) return;
-    const tile = pickTile(pointer.x, pointer.y, width, height);
-    if (!tile) return;
-    const target = getTile(tile.x, tile.y);
-    if (!target) return;
-    const [sx, sy] = project(tile.x, tile.y, topLevel(target), width, height);
-    const hw = TILE_W / 2;
-    const hh = TILE_H / 2;
-    polygon([[sx, sy - hh], [sx + hw, sy], [sx, sy + hh], [sx - hw, sy]], "#ffffff17", "#eff8dcaa");
+  function targetedTile(maxDistance = 4) {
+    const directionX = Math.sin(player.heading);
+    const directionY = -Math.cos(player.heading);
+    let previousX = Math.floor(player.x);
+    let previousY = Math.floor(player.y);
+    for (let distance = 0.25; distance <= maxDistance; distance += 0.12) {
+      const x = Math.floor(player.x + directionX * distance);
+      const y = Math.floor(player.y + directionY * distance);
+      if (x === previousX && y === previousY) continue;
+      previousX = x;
+      previousY = y;
+      if (getTile(x, y)) return { x, y };
+    }
+    return null;
   }
 
   function drawMinimap() {
@@ -468,28 +443,6 @@
         baseCtx.fillRect(x * scale, y * scale, Math.ceil(scale), Math.ceil(scale));
       }
     }
-  }
-
-  function pickTile(screenX, screenY, width, height) {
-    const dx = (screenX - width / 2) / (TILE_W / 2);
-    const dy = (screenY - height * 0.51) / (TILE_H / 2);
-    const approximateX = player.x + (dx + dy) / 2;
-    const approximateY = player.y + (dy - dx) / 2;
-    let best = null;
-    let bestScore = Infinity;
-    for (let y = Math.floor(approximateY) - 3; y <= Math.floor(approximateY) + 3; y += 1) {
-      for (let x = Math.floor(approximateX) - 3; x <= Math.floor(approximateX) + 3; x += 1) {
-        const tile = getTile(x, y);
-        if (!tile) continue;
-        const [sx, sy] = project(x, y, topLevel(tile), width, height);
-        const distance = Math.abs(screenX - sx) / (TILE_W / 2) + Math.abs(screenY - sy) / (TILE_H / 2);
-        if (distance < bestScore && distance <= 1.4) {
-          best = { x, y };
-          bestScore = distance;
-        }
-      }
-    }
-    return best;
   }
 
   function accessibleTile(x, y, range = 4) {
@@ -585,22 +538,6 @@
     updateUi();
   }
 
-  function movePlayer(dx, dy) {
-    if (!started || paused) return;
-    const nx = Math.max(1, Math.min(SIZE - 2, player.x + dx));
-    const ny = Math.max(1, Math.min(SIZE - 2, player.y + dy));
-    const tile = getTile(Math.round(nx), Math.round(ny));
-    if (!tile || tile.surface === "water" || (tile.feature?.type === "tree" && tile.feature.health > 0)) return;
-    player.x = nx;
-    player.y = ny;
-    if (dx) player.facing = Math.sign(dx);
-    for (let y = Math.round(ny) - 3; y <= Math.round(ny) + 3; y += 1) {
-      for (let x = Math.round(nx) - 3; x <= Math.round(nx) + 3; x += 1) {
-        explored.add(`${x},${y}`);
-      }
-    }
-  }
-
   function interact() {
     if (!started || paused) return;
     const nearby = mobs
@@ -670,8 +607,10 @@
   function updateUi() {
     ui.position.textContent = `Coordonnées : ${Math.round(player.x)}, ${Math.round(player.y)}`;
     ui.health.textContent = `${Math.round(player.health)}%`;
+    ui.hudHealth.textContent = Math.round(player.health);
     ui.healthMeter.style.width = `${player.health}%`;
     ui.energy.textContent = `${Math.round(player.energy)}%`;
+    ui.hudEnergy.textContent = Math.round(player.energy);
     ui.energyMeter.style.width = `${player.energy}%`;
     const total = Object.values(inventory).reduce((sum, amount) => sum + amount, 0);
     ui.inventoryCount.textContent = `${total} objets`;
@@ -740,19 +679,18 @@
   function update(delta) {
     if (!started || paused) return;
     const step = Math.min(delta, 0.05);
-    let dx = 0;
-    let dy = 0;
-    if (keys.has("w") || keys.has("arrowup")) dy -= step * 3.5;
-    if (keys.has("s") || keys.has("arrowdown")) dy += step * 3.5;
-    if (keys.has("a") || keys.has("arrowleft")) dx -= step * 3.5;
-    if (keys.has("d") || keys.has("arrowright")) dx += step * 3.5;
-    if (dx && dy) { dx *= 0.707; dy *= 0.707; }
+    let forward = Number(keys.has("w") || keys.has("arrowup")) - Number(keys.has("s") || keys.has("arrowdown"));
+    let strafe = Number(keys.has("d")) - Number(keys.has("a"));
+    if (keys.has("arrowleft")) player.heading -= step * 1.8;
+    if (keys.has("arrowright")) player.heading += step * 1.8;
+    if (forward && strafe) { forward *= 0.707; strafe *= 0.707; }
+    const dx = (Math.sin(player.heading) * forward + Math.cos(player.heading) * strafe) * step * 3.5;
+    const dy = (-Math.cos(player.heading) * forward + Math.sin(player.heading) * strafe) * step * 3.5;
     if (dx || dy) {
       const nx = Math.max(1, Math.min(SIZE - 2, player.x + dx));
       const ny = Math.max(1, Math.min(SIZE - 2, player.y + dy));
       if (tileIsSafe(nx, player.y)) player.x = nx;
       if (tileIsSafe(player.x, ny)) player.y = ny;
-      if (dx) player.facing = Math.sign(dx);
       player.energy = Math.max(0, player.energy - step * 0.5);
       for (let oy = -2; oy <= 2; oy += 1) {
         for (let ox = -2; ox <= 2; ox += 1) explored.add(`${Math.round(player.x) + ox},${Math.round(player.y) + oy}`);
@@ -879,7 +817,8 @@
       y: Math.max(1, Math.min(SIZE - 2, data.player.y)),
       health: Math.max(1, Math.min(100, data.player.health)),
       energy: Math.max(0, Math.min(100, data.player.energy)),
-      facing: data.player.facing === -1 ? -1 : 1
+      heading: Number.isFinite(data.player.heading) ? data.player.heading : 0,
+      pitch: Number.isFinite(data.player.pitch) ? Math.max(-0.45, Math.min(0.45, data.player.pitch)) : 0
     };
     for (const item of Object.keys(ITEMS)) {
       const amount = Number(data.inventory[item]);
@@ -903,6 +842,7 @@
     explored = new Set(Array.isArray(data.explored) ? data.explored.filter(value => typeof value === "string").slice(0, 8000) : []);
     started = true;
     paused = false;
+    document.body.classList.add("is-playing");
     ui.message.classList.add("hidden");
     ui.paused.classList.add("hidden");
     updateUi();
@@ -1033,16 +973,16 @@ public class ValleeMod implements ModInitializer {
 
   function openHelpModal() {
     openModal("Comment jouer", "LE PETIT GUIDE DU VOYAGEUR", `
-      <p class="modal-copy">Une vallée en voxels, des rencontres et de quoi construire ton premier refuge. Explore librement : ta progression se sauvegarde dans ton navigateur.</p>
+      <p class="modal-copy">Explore la vallée en vue à la première personne, récolte des ressources et construis ton refuge. Ta progression se sauvegarde dans ce navigateur.</p>
       <div class="help-grid">
-        <div class="help-cell"><strong>⌨️ Se déplacer</strong><small>WASD ou flèches directionnelles pour explorer.</small></div>
-        <div class="help-cell"><strong>⛏️ Récolter</strong><small>Clic gauche sur une tuile proche, ou E. Coupe les arbres en plusieurs coups.</small></div>
+        <div class="help-cell"><strong>⌨️ Se déplacer</strong><small>WASD pour marcher, souris pour regarder. Les flèches gauche/droite tournent la caméra.</small></div>
+        <div class="help-cell"><strong>⛏️ Récolter</strong><small>Vise un bloc avec le réticule puis clic gauche ou E. Coupe les arbres en plusieurs coups.</small></div>
         <div class="help-cell"><strong>▦ Construire</strong><small>Choisis un bloc avec 1–6, puis clic droit ou Q sur une tuile voisine.</small></div>
         <div class="help-cell"><strong>🐑 Rencontrer</strong><small>Approche un animal paisible et appuie sur F pour obtenir une ressource.</small></div>
         <div class="help-cell"><strong>⚔ Se défendre</strong><small>La nuit, les ombres rôdent. Espace les repousse si elles s'approchent.</small></div>
         <div class="help-cell"><strong>✨ Fabriquer</strong><small>Ouvre l'atelier pour fabriquer des torches, une pioche et des en-cas. Appuie sur R pour manger une pomme.</small></div>
       </div>
-      <div class="note">Ta sauvegarde est automatique dans ce navigateur. Le panneau Sauvegarde permet de l'exporter en JSON pour la garder ailleurs.</div>
+      <div class="note">Ta sauvegarde est automatique dans ce navigateur. Les boutons Importer et Sauvegarde en haut permettent de transférer ou d'exporter un fichier JSON.</div>
     `);
   }
 
@@ -1051,15 +991,20 @@ public class ValleeMod implements ModInitializer {
     paused = typeof force === "boolean" ? force : !paused;
     ui.paused.classList.toggle("hidden", !paused);
     ui.prompt.classList.add("hidden");
-    if (!paused) canvas.focus();
+    if (!paused) {
+      canvas.focus();
+      if (canvas.requestPointerLock) canvas.requestPointerLock();
+    }
   }
 
   function startGame() {
     if (started) return;
     started = true;
     paused = false;
+    document.body.classList.add("is-playing");
     ui.message.classList.add("hidden");
     canvas.focus();
+    if (canvas.requestPointerLock) canvas.requestPointerLock();
     for (let oy = -4; oy <= 4; oy += 1) {
       for (let ox = -4; ox <= 4; ox += 1) explored.add(`${48 + ox},${48 + oy}`);
     }
@@ -1068,16 +1013,17 @@ public class ValleeMod implements ModInitializer {
     showToast("Bienvenue dans la vallée. Elle est à toi !");
   }
 
-  canvas.addEventListener("pointermove", event => {
-    const rect = canvas.getBoundingClientRect();
-    pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+  document.addEventListener("mousemove", event => {
+    if (document.pointerLockElement === canvas && started && !paused) {
+      player.heading += event.movementX * 0.0025;
+      player.pitch = Math.max(-0.45, Math.min(0.45, player.pitch + event.movementY * 0.002));
+    }
   });
-  canvas.addEventListener("pointerleave", () => { pointer = { x: -1, y: -1 }; });
   canvas.addEventListener("contextmenu", event => event.preventDefault());
   canvas.addEventListener("pointerdown", event => {
     if (!started || paused) return;
-    const rect = canvas.getBoundingClientRect();
-    const tile = pickTile(event.clientX - rect.left, event.clientY - rect.top, rect.width, rect.height);
+    if (document.pointerLockElement !== canvas && canvas.requestPointerLock) canvas.requestPointerLock();
+    const tile = targetedTile();
     if (!tile) return;
     if (event.button === 2) placeAt(tile.x, tile.y);
     else mineAt(tile.x, tile.y);
@@ -1098,8 +1044,14 @@ public class ValleeMod implements ModInitializer {
     if (!started || paused || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement) return;
     if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) event.preventDefault();
     if (/^[1-6]$/.test(key)) { selectedSlot = Number(key) - 1; updateUi(); }
-    if (key === "e") mineAt(Math.round(player.x + player.facing), Math.round(player.y));
-    if (key === "q") placeAt(Math.round(player.x + player.facing), Math.round(player.y));
+    if (key === "e") {
+      const tile = targetedTile();
+      if (tile) mineAt(tile.x, tile.y);
+    }
+    if (key === "q") {
+      const tile = targetedTile(3);
+      if (tile) placeAt(tile.x, tile.y);
+    }
     if (key === "f") interact();
     if (key === " ") attack();
     if (key === "r" && inventory.apple > 0) {
@@ -1118,6 +1070,7 @@ public class ValleeMod implements ModInitializer {
   document.querySelector("#pause-button").addEventListener("click", () => togglePause());
   document.querySelector("#resume-button").addEventListener("click", () => togglePause(false));
   document.querySelector("#save-open").addEventListener("click", openSaveModal);
+  document.querySelector("#import-open").addEventListener("click", () => document.querySelector("#import-file").click());
   document.querySelector("#craft-open").addEventListener("click", openCraftModal);
   document.querySelector("#mods-open").addEventListener("click", openModsModal);
   document.querySelector("#help-open").addEventListener("click", openHelpModal);
@@ -1139,7 +1092,8 @@ public class ValleeMod implements ModInitializer {
       closeModal();
     } catch (error) {
       console.error("Save import failed:", error);
-      let message = error instanceof SyntaxError ? "Ce fichier JSON ne peut pas être lu." : error.message;
+      const message = error instanceof SyntaxError ? "Ce fichier JSON ne peut pas être lu." : error.message;
+      if (ui.backdrop.classList.contains("hidden")) openSaveModal();
       const errorNode = document.createElement("p");
       errorNode.className = "error-text";
       errorNode.textContent = message || "Impossible d'importer cette sauvegarde.";

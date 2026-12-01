@@ -19,6 +19,7 @@
           <span class="world-label"><span class="live-dot"></span> <span id="seed-label">Génération du monde…</span></span>
           <button class="icon-button" id="sound-button" title="Activer ou couper les sons" aria-label="Activer ou couper les sons">♫</button>
           <button class="icon-button" id="pause-button" title="Pause (Échap)" aria-label="Pause">Ⅱ</button>
+          <button class="import-button" id="import-open" title="Importer une sauvegarde JSON">↑ <span>Importer</span></button>
           <button class="save-button" id="save-open">↧ <span>Sauvegarde</span></button>
         </div>
       </header>
@@ -42,24 +43,26 @@
 
         <section class="world-panel">
           <div class="canvas-wrap" id="canvas-wrap">
-            <canvas id="world" aria-label="Monde de jeu en vue isométrique" tabindex="0"></canvas>
+            <canvas id="world" aria-label="Monde en voxels, vue à la première personne" tabindex="0"></canvas>
             <div class="world-vignette" aria-hidden="true"></div>
             <div class="game-hud">
               <div class="biome-card"><span class="biome-icon" id="biome-icon">🌿</span><div><strong id="biome-label">Prairie lumineuse</strong><small id="time-label">Jour 1 · 08:00</small></div></div>
+              <div class="survival-card"><span>♥ <b id="hud-health">100</b></span><span>✦ <b id="hud-energy">100</b></span></div>
               <div class="map-card" title="Carte de la vallée"><canvas id="minimap" width="116" height="116"></canvas><span>N</span><b>VALLÉE — 96 × 96</b></div>
             </div>
+            <div class="crosshair" aria-hidden="true"><i></i><i></i></div>
             <div class="center-message" id="center-message">
               <div class="message-logo">✦</div>
               <p>BIENVENUE DANS</p><h1>LA VALLÉE<br>SAUVAGE</h1>
               <span>Un monde à explorer, un foyer à construire.</span>
               <button id="start-button" class="primary-button">ENTRER DANS LE MONDE <span>→</span></button>
-              <small>WASD pour bouger&nbsp; · &nbsp;clic pour miner</small>
+              <small>WASD pour bouger · souris pour regarder · clic pour miner</small>
             </div>
             <div class="paused-overlay hidden" id="paused-overlay"><div><span>Ⅱ</span><h2>En pause</h2><p>La vallée t'attend.</p><button id="resume-button" class="primary-button">REPRENDRE L'AVENTURE</button></div></div>
             <div class="toast" id="toast" role="status" aria-live="polite"></div>
             <div class="interaction-prompt hidden" id="interaction-prompt">F &nbsp; INTERAGIR</div>
             <div class="hotbar" id="hotbar" aria-label="Barre d'objets"></div>
-            <div class="world-hint"><span class="key-hint">W A S D</span> se déplacer <i></i><span class="key-hint">CLIC</span> miner / <span class="key-hint">Q</span> poser <i></i><span class="key-hint">1—6</span> choisir</div>
+            <div class="world-hint"><span class="key-hint">W A S D</span> se déplacer <i></i><span class="key-hint">SOURIS</span> regarder <i></i><span class="key-hint">CLIC</span> miner <i></i><span class="key-hint">Q</span> poser</div>
           </div>
           <div class="world-bottom">
             <div class="quest"><span class="quest-star">✧</span><div><strong>À TOI DE JOUER</strong><small id="quest-label">Explore, récolte et donne vie à ton refuge.</small></div></div>
